@@ -78,6 +78,10 @@ export function apply(ctx, config) {
       const result = await notify({ title: heading(session), body, appId: readText(config, 'appId'), kind })
       if (!result.ok) {
         console.warn(`[turn-notify] native notification unavailable on ${result.platform}: ${result.detail ?? 'unknown reason'}`)
+        // 通道给的可读提示单独一行：说明原因、可行的修法，以及 DSH 不受影响。
+        if (typeof result.hint === 'string' && result.hint !== '') {
+          console.warn(`[turn-notify] ${result.hint}`)
+        }
       }
       return result
     } catch (error) {

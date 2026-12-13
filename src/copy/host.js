@@ -5,25 +5,8 @@
  * `LC_MESSAGES`、`LANG`，都取不到时用 `Intl` 的区域）。文案只在模块加载时
  * 求值一次，因为进程生命周期内区域不会变。
  */
-import process from 'node:process'
 import { isNotificationKind } from '../notify/emoji.js'
-
-/**
- * 进程区域是否以中文为首选。
- * @returns 使用中文文案时为 true。
- */
-function prefersChinese() {
-  const raw = process.env.DSH_LANG ?? process.env.LC_ALL ?? process.env.LC_MESSAGES ?? process.env.LANG
-  let tag = typeof raw === 'string' ? raw.trim() : ''
-  if (!tag) {
-    try {
-      tag = Intl.DateTimeFormat().resolvedOptions().locale
-    } catch {
-      tag = ''
-    }
-  }
-  return /^zh([-_]|$)/i.test(tag)
-}
+import { prefersChinese } from '../util/locale.js'
 
 /** 两种询问提示的措辞，以及设置页测试按钮的样例句。 */
 export const COPY = prefersChinese() ? {

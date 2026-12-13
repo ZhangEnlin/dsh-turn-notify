@@ -5,9 +5,13 @@
 // a finished turn, an unanswered question, and a timed-out question that stays
 // answerable, plus the two first-turn heading paths — plus every silent case.
 // Run `node test/channel-test.mjs` for the one real toast.
-import { apply } from '../index.js'
-import { Config } from '../src/config/schema.js'
-import { approvalBody, questionBody } from '../src/session/prompts.js'
+// Host copy is evaluated once, from DSH_LANG/LC_*/LANG, when its module loads.
+// Pin the language before importing the plugin so this self-test asserts the
+// same strings on every machine, regardless of the caller's locale.
+process.env.DSH_LANG = 'zh_CN.UTF-8'
+const { apply } = await import('../index.js')
+const { Config } = await import('../src/config/schema.js')
+const { approvalBody, questionBody } = await import('../src/session/prompts.js')
 
 const say = console.log.bind(console)
 const shown = []

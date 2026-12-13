@@ -23,20 +23,23 @@ const DEFAULT_TIMEOUT_MS = 8000
  * @param env - 追加的环境变量。
  * @param options.timeoutMs - 允许运行多久。
  * @param options.capture - 是否收集 stdout（主题探测需要）。
- * @returns 是否成功退出，以及捕获到的 stdout。
+ * @param options.captureStderr - 是否收集 stderr（通道失败时用来给提示）。
+ * @returns 是否成功退出，以及捕获到的 stdout、stderr 与失败时的错误码。
  */
 export function run(command, args, env, options = {}) {
-  const { timeoutMs = DEFAULT_TIMEOUT_MS, capture = false } = options
+  const { timeoutMs = DEFAULT_TIMEOUT_MS, capture = false, captureStderr = false } = options
   return new Promise((resolve) => {
     let settled = false
     let stdout = ''
+    let stderr = ''
+    let code
     let child
 
-    const settle = (ok, detail) => {
+    const settle = (ok, detail, errorCode) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      resolve({ ok, detail, stdout })
+      resolve({ ok, detail, code: errorCode ?? code, stdout, stderr })
     }
 
     const timer = setTimeout(() => {
@@ -52,11 +55,16 @@ export function run(command, args, env, options = {}) {
     try {
       child = spawn(command, args, {
         env: { ...process.env, ...env },
-        stdio: capture ? ['ignore', 'pipe', 'ignore'] : 'ignore',
+        // 三个流分开决定：只有确实要诊断的通道才付 stderr 管道的代价。
+        stdio: [
+          'ignore',
+          capture ? 'pipe' : 'ignore',
+          captureStderr ? 'pipe' : 'ignore',
+        ],
         windowsHide: true,
       })
     } catch (error) {
-      settle(false, error?.message ?? String(error))
+      settle(false, error?.message ?? String(error), error?.code)
       return
     }
 
@@ -64,10 +72,15 @@ export function run(command, args, env, options = {}) {
       child.stdout.setEncoding('utf8')
       child.stdout.on('data', (chunk) => { stdout += chunk })
     }
-    child.once('error', (error) => settle(false, error?.message ?? String(error)))
-    child.once('exit', (code) => {
+    if (captureStderr && child.stderr) {
+      child.stderr.setEncoding('utf8')
+      child.stderr.on('data', (chunk) => { stderr += chunk })
+    }
+    child.once('error', (error) => settle(false, error?.message ?? String(error), error?.code))
+    child.once('exit', (exitCode) => {
       child.unref?.()
-      settle(code === 0, code === 0 ? undefined : `exit code ${code}`)
+      code = exitCode ?? undefined
+      settle(exitCode === 0, exitCode === 0 ? undefined : `exit code ${exitCode}`)
     })
   })
 }

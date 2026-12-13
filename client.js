@@ -830,8 +830,17 @@ window.__ModuleLoader__.load({
             if (result !== undefined && result !== null && result.ok === true) {
               const value = result.value || {}
               // `ok: false` is the OS channel's own answer, not a transport failure.
-              if (value.ok === false) setTest(kind, { status: 'failed', message: value.detail || value.platform || copy.testFailed })
-              else setTest(kind, { status: 'sent' })
+              if (value.ok === false) {
+                // `hint` is the readable, localized explanation (what failed, how to
+                // fix it, and that DSH keeps running); `detail` stays as the raw
+                // system text for troubleshooting. Show the hint first.
+                const hint = typeof value.hint === 'string' ? value.hint : ''
+                const detail = typeof value.detail === 'string' ? value.detail : ''
+                const message = hint !== ''
+                  ? (detail !== '' ? `${hint} (${detail})` : hint)
+                  : (detail || value.platform || copy.testFailed)
+                setTest(kind, { status: 'failed', message })
+              } else setTest(kind, { status: 'sent' })
               return
             }
             const failure = result && result.error ? result.error : undefined

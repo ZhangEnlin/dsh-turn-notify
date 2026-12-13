@@ -261,6 +261,27 @@ if (refusedState.message !== 'timeout') {
   throw new Error(`a refused test must keep the platform reason: ${JSON.stringify(refusedState)}`)
 }
 
+// A channel result that carries a readable hint shows it first and keeps the raw
+// system detail in parentheses, so "spawn notify-send ENOENT" is still traceable.
+connection.rpc.call = () => Promise.resolve({
+  ok: true,
+  value: { ok: false, hint: 'WSL2 需要 Windows 侧 PowerShell', detail: 'spawn notify-send ENOENT' },
+})
+hookSlots.length = 0
+const hinted = render('ready', {}, '回答与询问通知')
+hinted.testButtons.find((node) => node.props['data-test-kind'] === 'question').props.onClick()
+await new Promise((resolve) => setTimeout(resolve, 0))
+const hintedState = testStateOf('question')
+if (hintedState === undefined || hintedState.status !== 'failed') {
+  throw new Error(`a hinted failure must report "failed": ${JSON.stringify(hintedState)}`)
+}
+if (!hintedState.message.startsWith('WSL2 需要 Windows 侧 PowerShell')) {
+  throw new Error(`the readable hint must come first: ${JSON.stringify(hintedState)}`)
+}
+if (!hintedState.message.includes('spawn notify-send ENOENT')) {
+  throw new Error(`the raw detail must be kept behind the hint: ${JSON.stringify(hintedState)}`)
+}
+
 // A page without a Host connection reports that instead of throwing.
 const connected = ctx.get
 ctx.get = () => undefined

@@ -4,6 +4,10 @@
  * 约定：`ok: false` 只表示"这台机器上没有可用的原生通道"，不是抛异常；
  * 调用方据此写一条 Host 日志，而不是让会话链路失败。
  *
+ * Linux 下再分一层：WSL2 里没有通知守护进程，但可以经 interop 调用 Windows
+ * 宿主的 toast（见 {@link module:notify/wsl}）；普通 Linux 仍走 `notify-send`。
+ * 探测只看 `/proc`，非 WSL 的机器不会多付进程代价。
+ *
  * `DSH_TURN_NOTIFY_DRY=1` 会把通知打印出来而不真的弹出，离线测试与 CI 靠它
  * 验证"将要发送什么"。
  */
@@ -12,6 +16,7 @@ import { decorateTitle } from './emoji.js'
 import { notifyLinux } from './linux.js'
 import { notifyMac } from './macos.js'
 import { notifyWindows } from './windows.js'
+import { detectWsl, notifyWsl } from './wsl.js'
 
 /**
  * 补齐空值。
@@ -53,15 +58,20 @@ export async function notify({ title, body, appId, kind }) {
   }
 
   try {
-    switch (process.platform) {
+    const platform = process.platform
+    // Linux 先分辨 WSL2：它没有本地通知通道，但能借 Windows 宿主弹 toast。
+    if (platform === 'linux') {
+      const probe = detectWsl()
+      if (probe.isWsl) return await notifyWsl(safeTitle, safeBody, safeAppId, { probe })
+      return await notifyLinux(safeTitle, safeBody, safeAppId)
+    }
+    switch (platform) {
       case 'win32':
         return await notifyWindows(safeTitle, safeBody, safeAppId)
       case 'darwin':
         return await notifyMac(safeTitle, safeBody)
-      case 'linux':
-        return await notifyLinux(safeTitle, safeBody, safeAppId)
       default:
-        return { ok: false, platform: process.platform, detail: 'no native notification channel' }
+        return { ok: false, platform, detail: 'no native notification channel' }
     }
   } catch (error) {
     return { ok: false, platform: process.platform, detail: error?.message ?? String(error) }

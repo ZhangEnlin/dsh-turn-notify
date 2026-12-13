@@ -1,5 +1,5 @@
 {
-  "name": "@enlin/dsh-turn-notify",
+  "name": "@forforio/dsh-turn-notify",
   "version": "0.7.0",
   "private": true,
   "description": "Platform-native desktop notification when DSH finishes answering, asks a question, or needs approval, titled with the workspace and session, with a Settings page for its options.",

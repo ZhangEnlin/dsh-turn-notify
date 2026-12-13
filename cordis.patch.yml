@@ -1,6 +1,6 @@
 - insert:
     - id: turn-notify
-      name: '@enlin/dsh-turn-notify'
+      name: '@forforio/dsh-turn-notify'
       # Every option is a volatile Config field with a schema default, so the
       # Settings page owns the values and this row can stay empty.
       config: {}

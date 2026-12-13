@@ -54,7 +54,7 @@ await import('../client.js')
 
 if (loaded.length !== 1) throw new Error(`expected one module load, got ${loaded.length}`)
 const definition = loaded[0]
-if (definition.id !== '@enlin/dsh-turn-notify') throw new Error(`bad id: ${definition.id}`)
+if (definition.id !== '@forforio/dsh-turn-notify') throw new Error(`bad id: ${definition.id}`)
 
 const registrations = []
 const writes = []

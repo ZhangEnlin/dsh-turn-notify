@@ -1,4 +1,4 @@
-# @enlin/dsh-turn-notify
+# @forforio/dsh-turn-notify
 
 给 DeepSeek Harness（DSH）加一件事：**该你出手的时候，弹一条当前操作系统原生的通知**。三种时机：**回答结束**（`turn/end`）、**停下来等你回答**（`ask_user_question`）、**停下来等你确认**（`approval/asked`）。
 
@@ -60,7 +60,7 @@
 
 ```yaml
 - id: turn-notify
-  name: '@enlin/dsh-turn-notify'
+  name: '@forforio/dsh-turn-notify'
   config:
     enabled: true
     notifyOn: [completed, error]
@@ -96,7 +96,7 @@
 
 ```text
 plugin_manager install_bundle   target = D:\WorkSpace\AI\deepseek-harness-plugins\dsh-turn-notify
-plugin_manager remove_bundle    target = @enlin/dsh-turn-notify
+plugin_manager remove_bundle    target = @forforio/dsh-turn-notify
 ```
 
 它同时完成「包安装」与「bundle 登记」。
@@ -106,7 +106,7 @@ plugin_manager remove_bundle    target = @enlin/dsh-turn-notify
 适合没有插件面板的 profile（如 `tui`、`headless`），或把插件拷到另一台机器：
 
 1. 把整个 `dsh-turn-notify` 目录拷到目标机器的稳定位置。
-2. 打开 `%DSH_HOME%\profiles\web\package.json`，在 `dsh.profile.bundles` 数组末尾加一行 `"@enlin/dsh-turn-notify"`。
+2. 打开 `%DSH_HOME%\profiles\web\package.json`，在 `dsh.profile.bundles` 数组末尾加一行 `"@forforio/dsh-turn-notify"`。
    （光加这行还不够：包本身也得进 profile，否则 loader 按名字解析不到。反过来，只装了包却没登记 bundles，patch 层不会被应用。）
 3. 在 profile 里建立依赖链接（`dsh plugin` 是 pnpm 透传，不会自动改 bundle 列表）：
 
@@ -129,7 +129,7 @@ node test/channel-test.mjs            # 只验通知通道，会弹一条真实�
 node test/channel-test.mjs question   # 预览 ❓ 那种
 ```
 
-- 插件面板里能看到「回答与询问通知」且处于启用状态；`profiles/web/package.json` 的 `dependencies` 与 `dsh.profile.bundles` 都含 `@enlin/dsh-turn-notify`。
+- 插件面板里能看到「回答与询问通知」且处于启用状态；`profiles/web/package.json` 的 `dependencies` 与 `dsh.profile.bundles` 都含 `@forforio/dsh-turn-notify`。
 - 设置里「回答通知」位于「Agent 预设」下面；改一项后显示「已保存」，下一轮即按新值生效。
 - 点某个类型的「测试」：应显示「已发送」，桌面弹出一条标题为 `类型 emoji + 标题前缀 · 测试通知` 的通知（总开关关着也应该能发）。
 - 随便发一句话，回答结束时应弹出 `[<工作区名>] <会话标题>`；让 DSH 提问一次，应在「延迟」后弹出正文为问题的通知。
@@ -141,10 +141,10 @@ node test/channel-test.mjs question   # 预览 ❓ 那种
 - 命令行 / 手工安装的：
 
   ```powershell
-  dsh plugin --profile web remove @enlin/dsh-turn-notify
+  dsh plugin --profile web remove @forforio/dsh-turn-notify
   ```
 
-  再从 `dsh.profile.bundles` 删掉 `"@enlin/dsh-turn-notify"`；若设置页改过值，`profiles/web/cordis.patch.yml` 里残留的 `- id: turn-notify` 一并删掉。最后重启 `dsh web`。
+  再从 `dsh.profile.bundles` 删掉 `"@forforio/dsh-turn-notify"`；若设置页改过值，`profiles/web/cordis.patch.yml` 里残留的 `- id: turn-notify` 一并删掉。最后重启 `dsh web`。
 
 ## 已知限制
 

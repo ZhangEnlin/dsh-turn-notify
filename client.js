@@ -1,5 +1,5 @@
 /**
- * Browser half of `@enlin/dsh-turn-notify`: one Settings section for the
+ * Browser half of `@forforio/dsh-turn-notify`: one Settings section for the
  * plugin's volatile configuration.
  *
  * The section registers into `settings.section` with `order: 25`, which sorts
@@ -24,7 +24,7 @@
  * 部署因此仍然可用。
  */
 window.__ModuleLoader__.load({
-  id: '@enlin/dsh-turn-notify',
+  id: '@forforio/dsh-turn-notify',
   factory(require) {
     const React = require('react')
     const h = React.createElement

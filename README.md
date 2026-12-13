@@ -92,34 +92,34 @@
 3. 安装后出现 **回答完成通知** 一行，默认启用。路径写错会提示「该路径不存在或不是有效的插件包」。
 4. 刷新页面，**设置 → 回答通知** 会出现在「Agent 预设」下面。
 
-### 方式 B：agent 会话里的 `plugin_manager`
+### 方式 B：命令行 / 完全手工
 
-```text
-plugin_manager install_bundle   target = D:\WorkSpace\AI\deepseek-harness-plugins\dsh-turn-notify
-plugin_manager remove_bundle    target = @forforio/dsh-turn-notify
-```
+1. 通过github仓库链接安装：
 
-它同时完成「包安装」与「bundle 登记」。
-
-### 方式 C：命令行 / 完全手工
-
-适合没有插件面板的 profile（如 `tui`、`headless`），或把插件拷到另一台机器：
-
-1. 把整个 `dsh-turn-notify` 目录拷到目标机器的稳定位置。
-2. 打开 `%DSH_HOME%\profiles\web\package.json`，在 `dsh.profile.bundles` 数组末尾加一行 `"@forforio/dsh-turn-notify"`。
-   （光加这行还不够：包本身也得进 profile，否则 loader 按名字解析不到。反过来，只装了包却没登记 bundles，patch 层不会被应用。）
-3. 在 profile 里建立依赖链接（`dsh plugin` 是 pnpm 透传，不会自动改 bundle 列表）：
-
-   ```powershell
-   dsh plugin --profile web add "D:\WorkSpace\AI\deepseek-harness-plugins\dsh-turn-notify"
+   ```bash
+   dsh plugin --profile web add @forforio/dsh-turn-notify@https://github.com/ZhangEnlin/dsh-turn-notify
    ```
 
-   只想按已有 `dependencies` 重建链接时用 `dsh plugin --profile web install`。
-4. 重启 `dsh web`：Host 只在启动时读取 bundle 列表。
+2. 通过源码安装：
 
-> 不用手改 `profiles/web/cordis.patch.yml`：插件行由本包自带的 `cordis.patch.yml` 通过 `insert` 提供。只有在设置页改过值之后，那个文件里才会多出一条 `- id: turn-notify` 的 config 行——这是设置文档的落盘位置。
+   ```bash
+   dsh plugin --profile web add "@forforio/dsh-turn-notify@link:D:\dsh-plugins\dsh-turn-notify"
+   ```
 
-装完对 profile 内所有会话有效（含定时任务、IM 进来的轮次），重启后仍在。**替换**已安装包里的 Host JS 需要重启 DSH；**新增** bundle 可以靠 HMR 直接激活。只装 Host 半边也能在 `tui` / `headless` 弹通知，只是那边没有设置页。
+
+
+
+验证：
+
+```bash
+dsh plugin --profile web list
+```
+
+移除：
+
+```bash
+dsh plugin --profile web uninstall @forforio/dsh-turn-notify
+```
 
 ## 安装后验证
 

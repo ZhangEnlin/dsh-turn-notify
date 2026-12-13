@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Turn and prompt notifications",
+    "description": "Show a platform-native OS notification when DSH finishes answering, asks you a question, or needs your approval; options live under Settings, and every notification type has a test button that previews it."
+  }
+}

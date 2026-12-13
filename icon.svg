@@ -1,0 +1,10 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M18 6.4C14.05 6.4 10.95 9.45 10.95 13.65V17.95C10.95 19.75 10.25 21.15 9.05 22.45L8.05 23.55C7.25 24.45 7.75 25.95 8.95 26.15C14.95 27.05 21.05 27.05 27.05 26.15C28.25 25.95 28.75 24.45 27.95 23.55L26.95 22.45C25.75 21.15 25.05 19.75 25.05 17.95V13.65C25.05 9.45 21.95 6.4 18 6.4Z" stroke="url(#turn-notify-bell)" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M14.8 28.05C15.35 29.4 16.55 30.2 18 30.2C19.45 30.2 20.65 29.4 21.2 28.05" stroke="url(#turn-notify-bell)" stroke-width="2.4" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="turn-notify-bell" x1="8" y1="6" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE"/>
+      <stop offset="1" stop-color="#3F77D8"/>
+    </linearGradient>
+  </defs>
+</svg>

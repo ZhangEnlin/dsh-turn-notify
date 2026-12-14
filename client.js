@@ -380,11 +380,26 @@ window.__ModuleLoader__.load({
       },
       status: { margin: 0, minHeight: 18, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-label-tertiary)' },
       error: { margin: 0, minHeight: 18, fontSize: 12, lineHeight: '18px', color: 'var(--dsw-alias-state-error-primary)' },
-      /** The timing row's right column: nine checkboxes stacked above their tests. */
-      checks: { display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch', flexShrink: 0 },
+      /**
+       * The timing row's right column: nine checkboxes stacked above their tests.
+       *
+       * It may shrink: a failed test puts a full sentence of explanation under
+       * one checkbox, and a non-shrinkable column would push that sentence (and
+       * the whole card) past the viewport edge. The line stays readable because
+       * {@link checkError} wraps instead of extending.
+       */
+      checks: { display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch', flexShrink: 1, minWidth: 0 },
       checkRow: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minWidth: 0 },
-      checkBody: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 },
-      checkError: { margin: 0, fontSize: 11, lineHeight: '16px', color: 'var(--dsw-alias-state-error-primary)' },
+      checkBody: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: '1 1 auto' },
+      /**
+       * The failure text sits under its checkbox, inside the card's width. It
+       * wraps at any character so a long unbroken token (an AUMID, a registry
+       * path) cannot widen the row and create a horizontal scrollbar.
+       */
+      checkError: {
+        margin: 0, fontSize: 11, lineHeight: '16px', color: 'var(--dsw-alias-state-error-primary)',
+        overflowWrap: 'anywhere', wordBreak: 'break-word',
+      },
       test: {
         flexShrink: 0, height: 26, padding: '0 10px', font: 'inherit', fontSize: 12, lineHeight: '18px',
         color: 'var(--dsw-alias-label-primary)', background: 'transparent', cursor: 'pointer',
@@ -677,8 +692,10 @@ window.__ModuleLoader__.load({
                 }),
                 // A failed attempt keeps its reason under the type, where the
                 // user is already looking; successes only change the caption.
+                // `title` keeps the whole sentence one hover away even though
+                // the paragraph wraps inside the card.
                 state !== undefined && state.status === 'failed' && state.message
-                  ? h('p', { style: S.checkError }, state.message)
+                  ? h('p', { style: S.checkError, title: state.message }, state.message)
                   : null,
               ),
               h('button', {

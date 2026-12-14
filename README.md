@@ -212,4 +212,4 @@ test/          四个自测脚本（channel-test 会弹真实通知）
 
 ## 版本
 
-0.2 的 `debounceMs` / `promptDelayMs` 已合并为 `delayMs`（旧键不报错，但不再读取）。0.4 起 `titlePrefix` 只在两个名字都取不到时出现。0.5 起标题带类型 emoji、正文带鲸鱼 logo，并补上 `interrupted` / `forked`。0.6 给每个类型加了测试按钮；0.6.1 修掉 Windows「发送成功但不显示」（先注册 AUMID）。0.7 重构为分层结构，行为、配置字段与 RPC 协议不变。**0.8** 新增 WSL2 → Windows 宿主桥接：宿主命令按 `pwsh 7 → PowerShell 5.1 → cmd` 解析并探测能力，toast 实现抽成 `windows-toast.js` 供 Windows 原生与 WSL2 共用，通道结果新增 `hint` 字段，设置页与 Host 日志都会显示可读提示。**0.8.1** 修掉系统关闭通知开关时的假成功：发送前读逐应用与全局开关，发送后按事件日志核验投递，命中时返回 `toastDisabled` 与修法提示，而不是「已发送」。
+0.2 的 `debounceMs` / `promptDelayMs` 已合并为 `delayMs`（旧键不报错，但不再读取）。0.4 起 `titlePrefix` 只在两个名字都取不到时出现。0.5 起标题带类型 emoji、正文带鲸鱼 logo，并补上 `interrupted` / `forked`。0.6 给每个类型加了测试按钮；0.6.1 修掉 Windows「发送成功但不显示」（先注册 AUMID）。0.7 重构为分层结构，行为、配置字段与 RPC 协议不变。**0.8** 新增 WSL2 → Windows 宿主桥接：宿主命令按 `pwsh 7 → PowerShell 5.1 → cmd` 解析并探测能力，toast 实现抽成 `windows-toast.js` 供 Windows 原生与 WSL2 共用，通道结果新增 `hint` 字段，设置页与 Host 日志都会显示可读提示。**0.8.1** 修掉系统关闭通知开关时的假成功：发送前读逐应用与全局开关，发送后按事件日志核验投递，命中时返回 `toastDisabled` 与修法提示，而不是「已发送」。**0.8.2** 修掉测试失败提示撑宽设置卡片：错误文本在卡片内换行、右列允许收缩，不再出现横向滚动条。

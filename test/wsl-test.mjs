@@ -6,7 +6,7 @@
 // real desktop.
 //
 // Run `node test/channel-test.mjs` for the one real toast.
-import { cleanPowerShellError, toastScript } from '../src/notify/windows-toast.js'
+import { cleanPowerShellError, disabledDetail, parseToastFailure, toastScript } from '../src/notify/windows-toast.js'
 import {
   alternateUncPath,
   detectWsl,
@@ -278,6 +278,27 @@ if (!bothFail.result.hint.includes('PowerShell') || !bothFail.result.hint.includ
   throw new Error(`failure hint must name both channels: ${JSON.stringify(bothFail.result)}`)
 }
 
+// The OS switch is off: the link works, the platform refuses, and that must be a
+// failure with the switch-specific hint — never "sent". A usable WSL-local
+// channel still counts as a delivered notification.
+const osDisabled = await send({
+  probe: wsl2Probe,
+  showResult: () => ({ ok: false, reason: 'toastDisabled', detail: 'Windows notifications are turned off' }),
+})
+if (osDisabled.result.ok !== false) throw new Error('a disabled toast switch must not report success')
+if (!osDisabled.result.hint.includes('Local.DeepSeekHarness.TurnNotify')) {
+  throw new Error(`the disabled hint must name the channel: ${JSON.stringify(osDisabled.result)}`)
+}
+const osDisabledWithLocal = await send({
+  probe: wsl2Probe,
+  localAvailable: true,
+  localResult: { ok: true, platform: 'linux', channel: 'notify-send' },
+  showResult: () => ({ ok: false, reason: 'toastDisabled', detail: 'Windows notifications are turned off' }),
+})
+if (osDisabledWithLocal.result.ok !== true || osDisabledWithLocal.result.channel !== 'notify-send') {
+  throw new Error(`a working local channel must still deliver: ${JSON.stringify(osDisabledWithLocal.result)}`)
+}
+
 // 8. Capability probing is cached per executable: repeated notifications must not
 //    pay a PowerShell start-up for the same unsupported command.
 resetCapabilityCache()
@@ -327,6 +348,36 @@ if (roundTrip.title !== payload.title || roundTrip.body !== payload.body) {
   throw new Error(`payload round trip changed the text: ${JSON.stringify(roundTrip)}`)
 }
 if (!script.includes('$srcAlt')) throw new Error('the toast script must try the alternative UNC dialect')
+// The silent-failure guard: read the per-app/global switch before showing, and
+// verify delivery against the platform event log afterwards.
+if (!script.includes('NOC_GLOBAL_SETTING_TOASTS_ENABLED')) {
+  throw new Error('the toast script must check the global notification switch')
+}
+if (!script.includes('TURN_NOTIFY_DISABLED:app') || !script.includes('TURN_NOTIFY_DISABLED:global')) {
+  throw new Error('the toast script must report a disabled switch')
+}
+if (!script.includes('Microsoft-Windows-PushNotification-Platform/Operational')) {
+  throw new Error('the toast script must verify delivery through the event log')
+}
+
+// The marker parser turns the script's stdout into a reason the upper layers can
+// map to a hint, and leaves ordinary failures alone.
+if (parseToastFailure('TURN_NOTIFY_DISABLED:app') !== 'app') throw new Error('the app-scope marker was lost')
+if (parseToastFailure('TURN_NOTIFY_DISABLED:global') !== 'global') throw new Error('the global-scope marker was lost')
+if (parseToastFailure('TURN_NOTIFY_DISABLED:ToastSettingDisabled') !== 'ToastSettingDisabled') {
+  throw new Error('a PolicyReason marker was lost')
+}
+if (parseToastFailure('OK') !== undefined) throw new Error('a successful run must not look disabled')
+if (parseToastFailure('') !== undefined) throw new Error('empty output must not look disabled')
+if (!disabledDetail('app', 'Local.DeepSeekHarness.TurnNotify').includes('Enabled=0')) {
+  throw new Error('the app-scope detail must point at the registry value')
+}
+if (!disabledDetail('global', 'X').includes('NOC_GLOBAL_SETTING_TOASTS_ENABLED')) {
+  throw new Error('the global-scope detail must name the global switch')
+}
+if (!disabledDetail('ToastSettingDisabled', 'X').includes('ToastSettingDisabled')) {
+  throw new Error('a PolicyReason must be carried into the detail')
+}
 
 // 10. CLIXML stderr from -EncodedCommand becomes one readable line; plain stderr
 //     still passes through, and empty input is not an error message.

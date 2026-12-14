@@ -36,5 +36,12 @@ export async function notifyWindows(title, body, appId, options = {}) {
     exec: options.exec,
   })
   if (result.ok) return { ok: true, platform: 'win32', channel: 'windows-toast' }
-  return { ok: false, platform: 'win32', channel: 'windows-toast', detail: result.detail }
+  // `reason` 原样往上带：系统开关关闭时上层要换成专用提示，而不是泛化的发送失败。
+  return {
+    ok: false,
+    platform: 'win32',
+    channel: 'windows-toast',
+    detail: result.detail,
+    reason: result.reason,
+  }
 }

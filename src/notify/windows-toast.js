@@ -91,6 +91,26 @@ export function toastScript(payload) {
     "Set-ItemProperty -LiteralPath $aumidPath -Name 'DisplayName' -Value $o.appId -Type String",
     "if ($iconPath) { Set-ItemProperty -LiteralPath $aumidPath -Name 'IconUri' -Value $iconPath -Type ExpandString }",
     "Set-ItemProperty -LiteralPath $aumidPath -Name 'ShowInSettings' -Value 1 -Type DWord",
+    // Win10/11 在「该应用的通知开关」关闭时会静默丢弃 toast，Show() 也不报错；
+    // 发送前先读开关，命中就用退出码 2 + stdout 标记告诉 Node，避免把假成功当真。
+    "$settingsRoot = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings'",
+    '$globalEnabled = $null',
+    'try {',
+    "  $globalEnabled = (Get-ItemProperty -LiteralPath $settingsRoot -Name 'NOC_GLOBAL_SETTING_TOASTS_ENABLED' -ErrorAction Stop).NOC_GLOBAL_SETTING_TOASTS_ENABLED",
+    '} catch { }',
+    '$appEnabled = $null',
+    'try {',
+    '  $appKey = Join-Path $settingsRoot $o.aumid',
+    "  $appEnabled = (Get-ItemProperty -LiteralPath $appKey -Name 'Enabled' -ErrorAction Stop).Enabled",
+    '} catch { }',
+    'if ($globalEnabled -eq 0) {',
+    "  Write-Output 'TURN_NOTIFY_DISABLED:global'",
+    '  exit 2',
+    '}',
+    'if ($appEnabled -eq 0) {',
+    "  Write-Output 'TURN_NOTIFY_DISABLED:app'",
+    '  exit 2',
+    '}',
     "$iconSrc = ''",
     'if ($iconPath) { $iconSrc = ([System.Uri]$iconPath).AbsoluteUri }',
     '$xml = New-Object Windows.Data.Xml.Dom.XmlDocument',
@@ -104,7 +124,24 @@ export function toastScript(payload) {
     '$nodes.Item(1).AppendChild($xml.CreateTextNode([string]$o.body)) | Out-Null',
     "if ($iconSrc -ne '') { $xml.GetElementsByTagName('image').Item(0).SetAttribute('src', $iconSrc) | Out-Null }",
     '$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)',
+    // Show() 对「被系统策略丢弃」同样不抛错：发送后短暂等待，按 AppId 找 3150
+    // 失败事件并把 PolicyReason 带回 Node。日志读不到时保持成功语义（旧行为）。
+    '$shownAt = Get-Date',
     '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($o.aumid).Show($toast)',
+    'Start-Sleep -Milliseconds 350',
+    '$denied = $null',
+    'try {',
+    "  $events = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-PushNotification-Platform/Operational'; StartTime = $shownAt.AddSeconds(-1) } -MaxEvents 40 -ErrorAction SilentlyContinue",
+    '  $mine = @($events | Where-Object { $_.Id -eq 3150 -and $_.Message -like "*$($o.aumid)*" } | Sort-Object TimeCreated -Descending)',
+    '  if ($mine.Count -gt 0) {',
+    "    $denied = 'unknown'",
+    "    if ($mine[0].Message -match 'PolicyReason \\[([^\\]]+)\\]') { $denied = $Matches[1] }",
+    '  }',
+    '} catch { }',
+    'if ($denied) {',
+    '  Write-Output "TURN_NOTIFY_DISABLED:$denied"',
+    '  exit 2',
+    '}',
     "Write-Output 'OK'",
   ].join('\n')
 }
@@ -144,12 +181,45 @@ export function cleanPowerShellError(text) {
 }
 
 /**
+ * 从 toast 脚本的 stdout 里解析「系统拒绝通知」标记。
+ *
+ * 脚本在通知开关关闭（`app` / `global`）或事件日志里出现 3150 时，会输出
+ * `TURN_NOTIFY_DISABLED:<作用域或 PolicyReason>` 并以退出码 2 结束。退出码
+ * 本身只说明「没成功」，这个标记才能把「链路正常但系统关了开关」单独识别出来。
+ * @param text - 子进程 stdout。
+ * @returns 作用域（`app` / `global`）或 PolicyReason；未命中时为 undefined。
+ */
+export function parseToastFailure(text) {
+  if (typeof text !== 'string') return undefined
+  const match = text.match(/TURN_NOTIFY_DISABLED:([^\r\n]+)/)
+  if (match === null) return undefined
+  const scope = match[1].trim()
+  return scope === '' ? undefined : scope
+}
+
+/**
+ * 把系统拒绝的作用域翻成一句技术原因，放进通道结果的 `detail`。
+ * @param scope - {@link parseToastFailure} 的返回值。
+ * @param aumid - 通知通道身份，写进说明便于在注册表里定位。
+ * @returns 一句可读的英文技术细节。
+ */
+export function disabledDetail(scope, aumid) {
+  if (scope === 'app') {
+    return `Windows notifications are turned off for ${aumid} (HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\${aumid}\\Enabled=0)`
+  }
+  if (scope === 'global') {
+    return 'Windows notifications are turned off for the whole system (NOC_GLOBAL_SETTING_TOASTS_ENABLED=0)'
+  }
+  return `Windows rejected the toast (PolicyReason=${scope})`
+}
+
+/**
  * 执行一次 toast。
  * @param options.powershell - PowerShell 可执行文件路径。
  * @param options.payload - 已组好的通知参数。
  * @param options.timeoutMs - 覆盖默认上限。
  * @param options.exec - 执行器，默认 {@link run}；测试用它替换真实进程。
- * @returns 成功标志；失败时带回可读原因与错误码。
+ * @returns 成功标志；失败时带回可读原因、错误码，以及 `toastDisabled` 专用原因。
  */
 export async function showToast({ powershell, payload, timeoutMs = TOAST_TIMEOUT_MS, exec = run }) {
   const encoded = Buffer.from(toastScript(payload), 'utf16le').toString('base64')
@@ -157,9 +227,19 @@ export async function showToast({ powershell, payload, timeoutMs = TOAST_TIMEOUT
     powershell,
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
     {},
-    { timeoutMs, captureStderr: true },
+    // 需要 stdout：脚本用 `TURN_NOTIFY_DISABLED:` 标记区分「系统关了开关」。
+    { timeoutMs, capture: true, captureStderr: true },
   )
   if (result.ok) return { ok: true }
+  const denied = parseToastFailure(result.stdout)
+  if (denied !== undefined) {
+    return {
+      ok: false,
+      reason: 'toastDisabled',
+      detail: disabledDetail(denied, payload.aumid),
+      code: result.code,
+    }
+  }
   return {
     ok: false,
     detail: cleanPowerShellError(result.stderr) ?? result.detail ?? 'PowerShell failed',

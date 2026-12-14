@@ -9,7 +9,7 @@
 | Windows | PowerShell 5.1 + WinRT Toast（`ToastGeneric`，标题／摘要两行），鲸鱼 logo 走 `appLogoOverride`；发送前幂等注册 AUMID，否则系统会静默丢弃 |
 | macOS | `terminal-notifier`（装了就用，可带图标），否则 `osascript` → `display notification` |
 | Linux | `notify-send`（libnotify） |
-| WSL2 | 经 interop 调用 Windows 宿主的 PowerShell 5.1，复用同一份 WinRT Toast；宿主命令按 `pwsh 7 → PowerShell 5.1 → cmd` 解析，只有 5.1 能弹 toast，其余情况给出可读提示 |
+| WSL2 | 经 interop 调用 Windows 宿主的 PowerShell 5.1，复用同一份 WinRT Toast；宿主命令按 `pwsh 7 → PowerShell 5.1 → cmd` 解析，只有 5.1 能弹 toast，其余情况给出可读提示；发送前检查系统通知开关，发送后按事件日志核验投递 |
 | 其他 | 不弹窗，写一条 `[turn-notify]` 警告到 Host 日志 |
 
 标题前有一个**类型 emoji**（纯文字通道唯一能表达的视觉）：`completed` ✅、`error` ❌、`max-tokens` ⚠️、`blocked` ⛔、`aborted` 🚫、`interrupted` ⏸️、`forked` 🔀、等你回答 ❓、等你确认 🔐。
@@ -34,7 +34,8 @@ WSL2 里没有完整的桌面通知环境（默认连 `notify-send` 都没装）
 - **只有 PowerShell 5.1 能弹 toast**：PowerShell 7 没有 WinRT 投影，`cmd.exe` 更没有。插件在发送前各做一次轻量能力探测（只加载类型、不弹窗），不支持的命令自动跳过；能力结果按可执行文件缓存，后续通知不再重复付启动代价。
 - **环境变量不参与**：`/etc/wsl.conf` 的 `[interop] appendWindowsPath=false` 只影响 PATH；更关键的是 WSL 的 interop **不会**把 Linux 环境变量带进 Windows 进程（实测连 ASCII 变量都读不到）。因此标题、正文、图标都装进 `-EncodedCommand` 的 base64(UTF-8 JSON)，中文与 emoji 不经过控制台代码页。
 - **图标**：Linux 侧的 PNG 经 `wslpath -w` 得到 `\\wsl.localhost\<发行版>\…`，由 PowerShell 复制到 Windows 的 `%TEMP%` 再作为 `appLogoOverride`；复制或共享不可用时静默降级为无图标，不影响通知。
-- **失败不拖垮 DSH**：WSL1、interop 关闭、找不到任何 Windows 命令、只有 cmd、PowerShell 加载不了 WinRT、toast 发送失败，都会先尝试 WSL 内的本地 `notify-send`，仍失败则返回 `ok: false` 并带一条可读提示（原因 + 修法 +「DSH 与插件继续正常运行」）。设置页「测试」按钮与 Host 日志都会显示这条提示，系统原话保留在 `detail` 里。
+- **失败不拖垮 DSH**：WSL1、interop 关闭、找不到任何 Windows 命令、只有 cmd、PowerShell 加载不了 WinRT、toast 发送失败、系统关掉了通知开关，都会先尝试 WSL 内的本地 `notify-send`，仍失败则返回 `ok: false` 并带一条可读提示（原因 + 修法 +「DSH 与插件继续正常运行」）。设置页「测试」按钮与 Host 日志都会显示这条提示，系统原话保留在 `detail` 里。
+- **系统开关的假成功**：Win10/11 在「该应用的通知」或系统级通知总开关关闭时会静默丢弃 toast，`Show()` 不抛异常、PowerShell 仍返回成功。插件在发送前读 `HKCU\…\Notifications\Settings\<AUMID>` 的 `Enabled` 与 `NOC_GLOBAL_SETTING_TOASTS_ENABLED`，命中 0 就直接报失败；发送后还会等约 350ms 读 `Microsoft-Windows-PushNotification-Platform/Operational`，按 `AppId` 找 3150 失败事件并带上 `PolicyReason` 兜底。
 
 排查：
 
@@ -46,6 +47,7 @@ WSL2 里没有完整的桌面通知环境（默认连 `notify-send` 都没装）
 | `cmd.exe` | 只有 cmd，没有可用的 PowerShell | 修复 Windows 自带的 PowerShell 5.1 |
 | `WinRT` | PowerShell 7 独占 / 精简系统缺运行时 | 安装或启用 Windows PowerShell 5.1 |
 | `PowerShell 发送失败` | 组策略、执行策略或系统通知开关 | 按提示检查后重试 |
+| `Windows 已关闭本应用的通知` / `Enabled=0` | 系统把该应用的通知开关关掉了（重启、清理工具或误点都可能） | 设置 → 系统 → 通知 → 找到「DeepSeek Harness」并开启；若列表里有两条同名条目，开启当前通道 `Local.DeepSeekHarness.TurnNotify` 那条 |
 
 ## 设置页
 
@@ -177,7 +179,7 @@ node test/wsl-test.mjs                # WSL2 桥接离线自检（注入 /proc �
 - 工作区名依赖 `workspaceRegistry`（Web profile 有；`tui` / `headless` 回落到会话目录名，再没有就用兜底前缀）。
 - 询问提示只覆盖 Host 侧记录下来的询问（`ask_user_question` 含 plan review、`approval/asked`）；PTC 子调用里的提问、别的插件自定义的交互不在其中。
 - Windows 原生依赖 `WindowsPowerShell\v1.0\powershell.exe`（Win10/11 自带），精简镜像没有 WinRT Toast 运行时时退化为可读提示；`appLogoOverride` 尺寸由系统决定（约 48×48）。WSL2 桥接按 `pwsh 7 → PowerShell 5.1 → cmd` 解析宿主命令，只有 5.1 能弹 toast，其余情况给提示（不会把 PowerShell 7 的“非终止错误”当成成功）。macOS 原生通道放不了图标，装了 `terminal-notifier` 才带鲸鱼。
-- WSL2 首条通知会多一次能力探测（约 1–2 秒），之后按可执行文件缓存 10 分钟；改了 Windows 侧的 PowerShell 或系统通知设置后，最多等缓存过期或重启 `dsh web`。WSL1 不支持宿主桥接，只会给升级提示。
+- WSL2 首条通知会多一次能力探测（约 1–2 秒），之后按可执行文件缓存 10 分钟；系统通知开关与事件日志核验每次发送都会做（多约 0.4 秒），改开关即时生效，不必等缓存过期。WSL1 不支持宿主桥接，只会给升级提示。
 - 黑/白判断是近似的（Windows 读 `AppsUseLightTheme`，macOS 读 `AppleInterfaceStyle`，Linux 先问 `gsettings` 再看 `GTK_THEME`），判断错只会让黑/白选反。
 - 通知是否真正显示还受系统「请勿打扰 / 专注助手」和通知权限控制；macOS 首次可能需要在「系统设置 → 通知」里允许 `osascript` 或终端。
 - 找不到宿主的 schemastery 时 `Config` 缺省、设置页不出现，但插件仍按 patch 配置与默认值工作；「测试」按钮只在 Web 页面里有（需要 `connection` 与 `webServer`）。
@@ -210,4 +212,4 @@ test/          四个自测脚本（channel-test 会弹真实通知）
 
 ## 版本
 
-0.2 的 `debounceMs` / `promptDelayMs` 已合并为 `delayMs`（旧键不报错，但不再读取）。0.4 起 `titlePrefix` 只在两个名字都取不到时出现。0.5 起标题带类型 emoji、正文带鲸鱼 logo，并补上 `interrupted` / `forked`。0.6 给每个类型加了测试按钮；0.6.1 修掉 Windows「发送成功但不显示」（先注册 AUMID）。0.7 重构为分层结构，行为、配置字段与 RPC 协议不变。**0.8** 新增 WSL2 → Windows 宿主桥接：宿主命令按 `pwsh 7 → PowerShell 5.1 → cmd` 解析并探测能力，toast 实现抽成 `windows-toast.js` 供 Windows 原生与 WSL2 共用，通道结果新增 `hint` 字段，设置页与 Host 日志都会显示可读提示。
+0.2 的 `debounceMs` / `promptDelayMs` 已合并为 `delayMs`（旧键不报错，但不再读取）。0.4 起 `titlePrefix` 只在两个名字都取不到时出现。0.5 起标题带类型 emoji、正文带鲸鱼 logo，并补上 `interrupted` / `forked`。0.6 给每个类型加了测试按钮；0.6.1 修掉 Windows「发送成功但不显示」（先注册 AUMID）。0.7 重构为分层结构，行为、配置字段与 RPC 协议不变。**0.8** 新增 WSL2 → Windows 宿主桥接：宿主命令按 `pwsh 7 → PowerShell 5.1 → cmd` 解析并探测能力，toast 实现抽成 `windows-toast.js` 供 Windows 原生与 WSL2 共用，通道结果新增 `hint` 字段，设置页与 Host 日志都会显示可读提示。**0.8.1** 修掉系统关闭通知开关时的假成功：发送前读逐应用与全局开关，发送后按事件日志核验投递，命中时返回 `toastDisabled` 与修法提示，而不是「已发送」。

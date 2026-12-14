@@ -518,6 +518,8 @@ export async function notifyWsl(title, body, appId, options = {}) {
   const iconSrcDarkAlt = alternateUncPath(iconSrcDark)
 
   let lastDetail
+  // 失败原因默认是泛化的发送失败；系统开关关闭时换成专用原因，提示才对得上。
+  let lastReason = 'toastFailed'
   for (const shell of capable) {
     const result = await show({
       powershell: shell.path,
@@ -533,16 +535,17 @@ export async function notifyWsl(title, body, appId, options = {}) {
         iconNameLight: TEMP_ICON_LIGHT,
         iconNameDark: TEMP_ICON_DARK,
       },
-      exec: options.exec,
+        exec: options.exec,
     })
     if (result.ok) {
       return { ok: true, platform: 'linux', channel: 'windows-toast', via: 'wsl2', shell: shell.kind, distro: probe.distro }
     }
+    if (result.reason === 'toastDisabled') lastReason = 'toastDisabled'
     lastDetail = result.detail ?? lastDetail
   }
 
   return fallbackToLocal({
     ...fallbackBase,
-    failure: { reason: 'toastFailed', detail: lastDetail ?? 'PowerShell failed' },
+    failure: { reason: lastReason, detail: lastDetail ?? 'PowerShell failed' },
   })
 }
